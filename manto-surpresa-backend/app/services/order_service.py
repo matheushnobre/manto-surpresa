@@ -27,9 +27,61 @@ MP_PAYMENT_STATUS = {
     "charged_back": "Estornado",
 }
 
+ALLOWED_ORDER_STATUSES = (
+    "Pendente",
+    "Pago",
+    "Em preparação",
+    "Enviado",
+    "Entregue",
+    "Cancelado",
+    "Expirado",
+    "Recusado",
+    "Reembolsado",
+    "Estornado",
+)
+
+_ALLOWED_STATUS_MAP = {item.lower(): item for item in ALLOWED_ORDER_STATUSES}
+
+
 def get_orders(session: Session):
     orders = session.query(Order).all()
     return orders
+
+
+def get_all_orders_admin(session: Session):
+    return (
+        session.query(Order)
+        .options(
+            selectinload(Order.client),
+            selectinload(Order.address),
+            selectinload(Order.items).selectinload(OrderItem.box),
+        )
+        .order_by(Order.date.desc(), Order.id.desc())
+        .all()
+    )
+
+
+def update_order_status(order_id: int, new_status: str, session: Session) -> Order:
+    normalized = new_status.strip().lower()
+    canonical_status = _ALLOWED_STATUS_MAP.get(normalized)
+
+    if not canonical_status:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Status inválido. Valores permitidos: {', '.join(ALLOWED_ORDER_STATUSES)}.",
+        )
+
+    order = session.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Pedido {order_id} não encontrado.",
+        )
+
+    order.status = canonical_status
+    session.commit()
+    session.refresh(order)
+    return order
 
 def get_orders_by_client_email(email: str, session: Session):
     return (

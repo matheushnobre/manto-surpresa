@@ -1,5 +1,5 @@
 from typing import List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 class OrderItemSchema(BaseModel):
     box_id: int
@@ -24,3 +24,12 @@ class OrderSchema(BaseModel):
     items: List[OrderItemSchema] = Field(default_factory=list)
     client: ClientSchema
     address: AddressSchema
+
+
+class AdminLoginSchema(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1)
+
+
+class OrderStatusUpdateSchema(BaseModel):
+    status: str = Field(min_length=1)
