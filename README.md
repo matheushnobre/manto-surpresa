@@ -33,6 +33,7 @@
   - [3. Configuração do Frontend (Next.js)](#3-configuração-do-frontend-nextjs)
 - [Variáveis de Ambiente](#-variáveis-de-ambiente)
 - [Endpoints da API](#-endpoints-da-api)
+- [Administração do Sistema](#-administração-do-sistema)
 - [Fluxo de Pagamento e Notificações](#-fluxo-de-pagamento-e-notificações)
 - [Integração Contínua (CI/CD)](#-integração-contínua-cicd)
 - [Licença](#-licença)
@@ -67,8 +68,14 @@ Este projeto foi concebido e desenvolvido no âmbito da disciplina de **Projeto 
   - Envio de código OTP (*One-Time Password*) de 6 dígitos com expiração temporizada.
   - Emissão de tokens JWT (*JSON Web Tokens*) assinados para autenticação de requisições.
 - **Área do Cliente e Rastreamento de Pedidos (`/tracking`)**:
-  - Consulta do histórico completo de pedidos do cliente autenticado.
-  - Acompanhamento do status de cada pedido em tempo real (*Pendente*, *Pago*, *Cancelado*, etc.).
+  - Consulta do histórico completo de pedidos do cliente autenticado, seguindo o mesmo padrão visual do painel administrativo (dados do cliente, endereço de entrega e itens).
+  - Cards de resumo (*Total de pedidos*, *Pendentes* e *Pagos / Em andamento*), busca por número do pedido ou nome da caixa e filtro por status.
+  - Acompanhamento do status de cada pedido em tempo real (*Pendente*, *Pago*, *Em preparação*, *Enviado*, *Entregue*, *Cancelado*, etc.).
+- **Painel Administrativo Exclusivo (`/admin` e `/admin/login`)**:
+  - Login exclusivo para o administrador do sistema com validação de e-mail e senha no back-end (hash **bcrypt** gerenciado diretamente via banco de dados, sem endpoints de criação de conta).
+  - Endpoint de verificação de elegibilidade (`GET /admin/verify`) para validar se o administrador autenticado está ativo (`is_active = True`) e apto a entrar no sistema.
+  - Gerenciamento completo de pedidos: visualização de todos os pedidos com cliente, endereço e itens, busca, filtros e alteração de status (*Pendente*, *Pago*, *Em preparação*, *Enviado*, *Entregue*, *Cancelado*, *Expirado*, *Recusado*, *Reembolsado*, *Estornado*).
+  - Cadastro de novos produtos (caixas-surpresa) diretamente pelo painel utilizando o endpoint `POST /box/add`, com listagem em tempo real dos produtos cadastrados.
 - **Design Moderno e Responsivo**:
   - Interface baseada no Tailwind CSS v4 com toques neobrutalistas sutis, transições interativas e suporte multiplataforma (mobile, tablet e desktop).
 
@@ -93,7 +100,7 @@ A aplicação é estruturada em um monorepo desacoplado, com comunicação via A
 - **Servidor ASGI**: [Uvicorn](https://www.uvicorn.org/)
 - **Banco de Dados & ORM**: [PostgreSQL](https://www.postgresql.org/) (com suporte a SQLite) gerenciado via [SQLAlchemy](https://www.sqlalchemy.org/) 2.0
 - **Migrações de Banco de Dados**: [Alembic](https://alembic.sqlalchemy.org/)
-- **Segurança & Tokens**: [python-jose](https://github.com/mpdavis/python-jose) (JWT) e [Passlib](https://passlib.readthedocs.io/)
+- **Segurança & Tokens**: [python-jose](https://github.com/mpdavis/python-jose) (JWT) e [bcrypt](https://github.com/pyca/bcrypt/) (hashing de senhas do administrador)
 - **Serviços Externos**:
   - **Mercado Pago SDK & REST API**: Processamento de pagamentos Pix.
   - **SMTP Gmail (smtplib)**: Envio de e-mails transacionais e códigos OTP.
@@ -112,25 +119,26 @@ manto-surpresa/
 ├── manto-surpresa-backend/        # API FastAPI
 │   ├── app/
 │   │   ├── alembic/               # Histórico e migrações do banco de dados
-│   │   ├── routes/                # Controladores e rotas (box, order, otp, webhook)
-│   │   ├── services/              # Regras de negócio (order, box, otp, email, mercado_pago)
-│   │   ├── dependencies.py        # Injeção de dependências e validação de autenticação
+│   │   ├── routes/                # Controladores e rotas (admin, box, order, otp, webhook)
+│   │   ├── services/              # Regras de negócio (admin, order, box, otp, email, mercado_pago)
+│   │   ├── dependencies.py        # Injeção de dependências e validação de autenticação (cliente e admin)
 │   │   ├── main.py                # Ponto de entrada FastAPI e configuração de CORS
 │   │   ├── models.py              # Modelos relacionais SQLAlchemy
 │   │   ├── schemas.py             # Schemas de validação Pydantic
-│   │   └── security.py            # Utilitários de token JWT e hashing
+│   │   └── security.py            # Utilitários de token JWT e hashing bcrypt
 │   ├── .env-example               # Exemplo de variáveis de ambiente do backend
 │   ├── requirements.txt           # Dependências Python
 │   └── vercel.json                # Configuração para deploy serverless
 ├── manto-surpresa-frontend/       # Aplicação Web Next.js
-│   ├── app/                       # Rotas App Router (home, box, checkout, tracking, etc.)
-│   ├── components/                # Componentes reutilizáveis (cart, header, footer, ui)
+│   ├── app/                       # Rotas App Router (home, admin, admin/login, box, checkout, code_verification, tracking)
+│   ├── components/                # Componentes reutilizáveis (cart, header, footer, orders, ui, etc.)
 │   ├── services/                  # Clientes HTTP e chamadas às APIs
-│   ├── stores/                    # Armazenamento Zustand (carrinho, autenticação)
+│   ├── stores/                    # Armazenamento Zustand (carrinho, autenticação cliente e admin)
 │   ├── types/                     # Definições de tipagem TypeScript
 │   ├── public/                    # Mídias estáticas e assets
+│   ├── proxy.ts                   # Proteção de rotas autenticadas (/tracking e /admin)
 │   ├── package.json               # Dependências e scripts do frontend
-│   └── tailwind.config.ts         # Configurações do Tailwind CSS
+│   └── next.config.ts             # Configurações do Next.js
 ├── LICENSE                        # Licença MIT
 └── README.md                      # Documentação do projeto
 ```
@@ -190,9 +198,14 @@ cd manto-surpresa
    *Preencha o `.env` com suas credenciais (consulte a seção [Variáveis de Ambiente](#-variáveis-de-ambiente)).*
 
 5. Execute as migrações do banco de dados com o Alembic:
-   ```bash
-   alembic -c app/alembic.ini upgrade head
-   ```
+   - **Linux / macOS**:
+     ```bash
+     PYTHONPATH=app alembic -c app/alembic.ini upgrade head
+     ```
+   - **Windows (PowerShell)**:
+     ```powershell
+     $env:PYTHONPATH="app"; alembic -c app/alembic.ini upgrade head
+     ```
 
 6. Inicie o servidor da API:
    ```bash
@@ -241,6 +254,7 @@ cd manto-surpresa
 | `JWT_SECRET_KEY` | Chave secreta para assinatura dos tokens JWT | `uma-chave-longa-e-segura` |
 | `JWT_ALGORITHM` | Algoritmo de criptografia do token JWT | `HS256` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Tempo de expiração do token de sessão (em minutos) | `15` |
+| `ADMIN_ACCESS_TOKEN_EXPIRE_MINUTES` | *(Opcional)* Expiração do token de sessão do admin em minutos | `60` |
 
 ### Frontend (`manto-surpresa-frontend/.env.local`)
 
@@ -261,16 +275,46 @@ A documentação Swagger interativa pode ser explorada diretamente em `/docs` ou
 
 ### Pedidos (`/order`)
 - `POST /order/create` — Registra um novo pedido com os itens do carrinho, dados do cliente e endereço, gerando o pagamento Pix correspondente.
-- `GET /order/my-orders` — Retorna todos os pedidos pertencentes ao cliente autenticado via token JWT no cabeçalho `Authorization: Bearer <token>`.
+- `GET /order/my-orders` — Retorna todos os pedidos pertencentes ao cliente autenticado (com dados do cliente, endereço de entrega e itens) via token JWT no cabeçalho `Authorization: Bearer <token>`.
 - `GET /order/{order_id}` — Detalhes de um pedido por ID.
 - `GET /order/{order_id}/status` — Consulta o status de pagamento de um pedido.
 
 ### Autenticação OTP (`/otp`)
 - `POST /otp/` — Gera um código de verificação temporário de 6 dígitos e envia ao e-mail informado.
-- `POST /otp/verify` — Valida o código OTP e retorna um JWT para autenticação das rotas protegidas.
+- `POST /otp/verify` — Valida o código OTP e retorna um JWT para autenticação das rotas protegidas de cliente.
+
+### Administração (`/admin`)
+- `POST /admin/login` — Valida e-mail e senha do administrador na tabela `admins`, verifica se está ativo (`is_active`) e retorna um token JWT com `role: "admin"`.
+- `GET /admin/verify` — Verifica se o administrador autenticado está apto a entrar no sistema (`authorized`, `can_enter`, `email`, `message`).
+- `GET /admin/orders` — Lista todos os pedidos registrados no sistema com dados do cliente, endereço e itens (requer JWT de administrador).
+- `PATCH /admin/orders/{order_id}/status` — Atualiza o status de um pedido existente (requer JWT de administrador).
 
 ### Webhook (`/webhook`)
 - `POST /webhook/mercadopago` — Endpoint para recepção de notificações assíncronas do Mercado Pago sobre atualizações no status de transações Pix.
+
+---
+
+## 🛡️ Administração do Sistema
+
+O acesso administrativo é exclusivo para contas cadastradas diretamente no banco de dados (tabela `admins`), não havendo endpoints públicos para criação de conta de administrador.
+
+- **Tela de Login**: `/admin/login`
+- **Painel Administrativo**: `/admin` (protegido por cookie `admin_auth_token` no `proxy.ts` e validação ativa no back-end via `GET /admin/verify`)
+
+### Criando um administrador via banco de dados
+
+Na pasta `manto-surpresa-backend` (com as migrações já aplicadas), execute o comando abaixo substituindo o e-mail e a senha desejados:
+
+- **Windows (PowerShell)**:
+  ```powershell
+  .\.venv\Scripts\python.exe -c "from app.models import SessionLocal, Admin; from app.security import hash_password; s = SessionLocal(); s.add(Admin(email='admin@mantosurpresa.com.br', password_hash=hash_password('SUA_SENHA_FORTE'), is_active=True)); s.commit(); s.close(); print('Admin criado com sucesso!')"
+  ```
+- **Linux / macOS**:
+  ```bash
+  .venv/bin/python -c "from app.models import SessionLocal, Admin; from app.security import hash_password; s = SessionLocal(); s.add(Admin(email='admin@mantosurpresa.com.br', password_hash=hash_password('SUA_SENHA_FORTE'), is_active=True)); s.commit(); s.close(); print('Admin criado com sucesso!')"
+  ```
+
+> **Controle de acesso (`is_active`)**: Caso queira impedir a entrada do administrador sem remover o registro do banco, defina `is_active = 0` (SQLite) ou `FALSE` (PostgreSQL). Tanto o login (`POST /admin/login`) quanto a checagem de elegibilidade (`GET /admin/verify`) passarão a bloquear o acesso com status `403`.
 
 ---
 
