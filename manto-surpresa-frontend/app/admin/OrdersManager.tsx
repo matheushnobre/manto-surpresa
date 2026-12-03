@@ -5,12 +5,11 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
-  MapPin,
   Package,
   RefreshCw,
   Search,
-  User,
 } from "lucide-react";
+import OrderCard from "@/components/orders/OrderCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,43 +24,6 @@ interface OrdersManagerProps {
   error: string | null;
   onRefresh: () => void;
   onStatusUpdated: (orderId: number, newStatus: string) => void;
-}
-
-function getStatusBadgeClass(status: string): string {
-  switch (status.toLowerCase()) {
-    case "pago":
-    case "entregue":
-      return "bg-green-100 text-green-800 border-green-300";
-    case "em preparação":
-    case "enviado":
-      return "bg-secondary text-primary border-primary/30";
-    case "pendente":
-      return "bg-amber-100 text-amber-800 border-amber-300";
-    case "cancelado":
-    case "expirado":
-    case "recusado":
-    case "reembolsado":
-    case "estornado":
-      return "bg-red-100 text-red-800 border-red-300";
-    default:
-      return "bg-gray-100 text-gray-800 border-gray-300";
-  }
-}
-
-function formatOrderDate(dateValue: string): string {
-  if (!dateValue) return "-";
-  const parsed = new Date(`${dateValue}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) {
-    return dateValue;
-  }
-  return parsed.toLocaleDateString("pt-BR");
-}
-
-function formatCurrency(value: number): string {
-  return Number(value || 0).toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 }
 
 export default function OrdersManager({
@@ -199,154 +161,69 @@ export default function OrdersManager({
           const hasChanged = selectedStatus !== order.status;
 
           return (
-            <article
+            <OrderCard
               key={order.id}
-              className="rounded-xl border-4 border-primary bg-white p-5 shadow-[6px_6px_0px_#0E2357] sm:p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-4">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                    Pedido #{order.order_id || order.id}
-                  </span>
-                  <p className="text-sm text-gray-600">
-                    Data: {formatOrderDate(order.date)}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <span
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold uppercase ${getStatusBadgeClass(
-                      order.status
-                    )}`}
-                  >
-                    {order.status}
-                  </span>
-                  <span className="text-xl font-bold text-primary">
-                    R$ {formatCurrency(order.subtotal)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <div className="rounded-lg border border-primary/15 bg-[#CDEBFD]/35 p-3.5">
-                  <div className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-primary">
-                    <User className="h-4 w-4" />
-                    <span>Cliente</span>
-                  </div>
-                  {order.client ? (
-                    <div className="space-y-0.5 text-sm text-gray-700">
-                      <p className="font-semibold text-gray-900">{order.client.name}</p>
-                      <p>{order.client.email}</p>
-                      <p>Tel: {order.client.telephone}</p>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-gray-500">Dados do cliente indisponíveis.</p>
-                  )}
-                </div>
-
-                <div className="rounded-lg border border-primary/15 bg-[#CDEBFD]/35 p-3.5">
-                  <div className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-primary">
-                    <MapPin className="h-4 w-4" />
-                    <span>Endereço de entrega</span>
-                  </div>
-                  {order.address ? (
-                    <div className="space-y-0.5 text-sm text-gray-700">
-                      <p>
-                        {order.address.road}, {order.address.number}
-                        {order.address.complement ? ` - ${order.address.complement}` : ""}
-                      </p>
-                      <p>
-                        {order.address.neighborhood} • {order.address.city}/{order.address.state}
-                      </p>
-                      <p>CEP: {order.address.cep}</p>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-gray-500">Endereço indisponível.</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <h4 className="mb-2 text-sm font-bold text-primary">Itens do pedido</h4>
-                <div className="divide-y divide-gray-100 rounded-lg border border-gray-200 px-3">
-                  {order.items?.map((item, idx) => (
-                    <div
-                      key={`${order.id}-${item.box_id}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+              order={order}
+              footer={
+                <div className="mt-5 flex flex-col gap-3 border-t border-gray-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label
+                      htmlFor={`order-status-${order.id}`}
+                      className="text-sm font-semibold text-primary"
                     >
-                      <div className="flex items-center gap-2">
-                        <Package className="h-4 w-4 text-primary" />
-                        <span>
-                          {item.box_name || `Caixa #${item.box_id}`} — Tamanho:{" "}
-                          <strong>{item.size}</strong> (x{item.quantity})
+                      Alterar status:
+                    </label>
+                    <select
+                      id={`order-status-${order.id}`}
+                      value={selectedStatus}
+                      disabled={isSaving}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraftStatuses((prev) => ({ ...prev, [order.id]: val }));
+                        setRowError(null);
+                      }}
+                      className="h-10 rounded-lg border-2 border-primary/50 bg-white px-3 text-sm font-medium text-primary outline-none focus:border-primary"
+                    >
+                      {ORDER_STATUS_OPTIONS.map((statusOption) => (
+                        <option key={statusOption} value={statusOption}>
+                          {statusOption}
+                        </option>
+                      ))}
+                    </select>
+
+                    <Button
+                      type="button"
+                      disabled={!hasChanged || isSaving}
+                      onClick={() => handleSaveStatus(order)}
+                      className="h-10 bg-[#5CFF5C] px-4 font-bold text-primary"
+                    >
+                      {isSaving ? (
+                        <span className="flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Salvando...
                         </span>
-                      </div>
-                      <span className="font-semibold text-primary">
-                        R$ {formatCurrency(item.unit_price * item.quantity)}
-                      </span>
-                    </div>
-                  ))}
+                      ) : (
+                        "Salvar status"
+                      )}
+                    </Button>
+                  </div>
+
+                  {rowSuccessId === order.id && (
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-green-700">
+                      <CheckCircle2 className="h-4 w-4" />
+                      Status atualizado com sucesso!
+                    </span>
+                  )}
+
+                  {rowError?.orderId === order.id && (
+                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-red-600">
+                      <AlertCircle className="h-4 w-4" />
+                      {rowError.message}
+                    </span>
+                  )}
                 </div>
-              </div>
-
-              <div className="mt-5 flex flex-col gap-3 border-t border-gray-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-3">
-                  <label
-                    htmlFor={`order-status-${order.id}`}
-                    className="text-sm font-semibold text-primary"
-                  >
-                    Alterar status:
-                  </label>
-                  <select
-                    id={`order-status-${order.id}`}
-                    value={selectedStatus}
-                    disabled={isSaving}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setDraftStatuses((prev) => ({ ...prev, [order.id]: val }));
-                      setRowError(null);
-                    }}
-                    className="h-10 rounded-lg border-2 border-primary/50 bg-white px-3 text-sm font-medium text-primary outline-none focus:border-primary"
-                  >
-                    {ORDER_STATUS_OPTIONS.map((statusOption) => (
-                      <option key={statusOption} value={statusOption}>
-                        {statusOption}
-                      </option>
-                    ))}
-                  </select>
-
-                  <Button
-                    type="button"
-                    disabled={!hasChanged || isSaving}
-                    onClick={() => handleSaveStatus(order)}
-                    className="h-10 bg-[#5CFF5C] px-4 font-bold text-primary"
-                  >
-                    {isSaving ? (
-                      <span className="flex items-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Salvando...
-                      </span>
-                    ) : (
-                      "Salvar status"
-                    )}
-                  </Button>
-                </div>
-
-                {rowSuccessId === order.id && (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-green-700">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Status atualizado com sucesso!
-                  </span>
-                )}
-
-                {rowError?.orderId === order.id && (
-                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-red-600">
-                    <AlertCircle className="h-4 w-4" />
-                    {rowError.message}
-                  </span>
-                )}
-              </div>
-            </article>
+              }
+            />
           );
         })}
       </div>

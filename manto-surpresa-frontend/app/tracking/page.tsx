@@ -1,24 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/stores/authStore";
-import { getMyOrders, MyOrder } from "@/services/orderService";
+import {
+  AlertCircle,
+  Loader2,
+  LogOut,
+  Package,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import OrderCard from "@/components/orders/OrderCard";
 import { Button } from "@/components/ui/button";
-import { Package, LogOut, Loader2, AlertCircle } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { getMyOrders, MyOrder } from "@/services/orderService";
+import { useAuthStore } from "@/stores/authStore";
+import { ORDER_STATUS_OPTIONS } from "@/types/order";
 
 function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
 
-  // 1. Tenta pegar do estado atual do Zustand
   const stateToken = useAuthStore.getState().token;
   if (stateToken) return stateToken;
 
-  // 2. Tenta pegar diretamente do cookie
   const cookieMatch = document.cookie.match(/(^| )auth_token=([^;]+)/);
   if (cookieMatch) return decodeURIComponent(cookieMatch[2]);
 
-  // 3. Fallback no localStorage do persist do Zustand
   try {
     const raw = localStorage.getItem("auth-storage");
     if (raw) {
@@ -41,27 +48,24 @@ export default function Tracking() {
   const [orders, setOrders] = useState<MyOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Todos");
 
-  useEffect(() => {
-    // Obtém o token considerando Zustand, cookies ou localStorage sincronamente
-    const activeToken = token || getStoredToken();
+  const fetchOrders = useCallback(
+    async (tokenToUse?: string, showSpinner = true) => {
+      const activeToken = tokenToUse || token || getStoredToken();
+      if (!activeToken) {
+        router.replace("/code_verification?redirect=/tracking");
+        return;
+      }
 
-    // Se realmente não houver token em lugar nenhum, redireciona para a verificação
-    if (!activeToken) {
-      router.replace("/code_verification?redirect=/tracking");
-      return;
-    }
-
-    // Se o token foi recuperado do storage mas o Zustand ainda não hidratou, sincroniza
-    if (!token && activeToken) {
-      useAuthStore.setState({ token: activeToken });
-    }
-
-    async function fetchOrders(tokenToUse: string) {
-      try {
+      if (showSpinner) {
         setLoading(true);
-        setError(null);
-        const data = await getMyOrders(tokenToUse);
+      }
+      setError(null);
+
+      try {
+        const data = await getMyOrders(activeToken);
         setOrders(data);
       } catch (err) {
         if (err instanceof Error) {
@@ -79,10 +83,75 @@ export default function Tracking() {
       } finally {
         setLoading(false);
       }
+    },
+    [token, logout, router]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const activeToken = token || getStoredToken();
+
+    if (!activeToken) {
+      router.replace("/code_verification?redirect=/tracking");
+      return;
     }
 
-    fetchOrders(activeToken);
+    if (!token && activeToken) {
+      useAuthStore.setState({ token: activeToken });
+    }
+
+    async function loadInitial() {
+      try {
+        const data = await getMyOrders(activeToken as string);
+        if (!active) return;
+        setOrders(data);
+        setError(null);
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof Error) {
+          setError(err.message);
+          if (
+            err.message.includes("autenticado") ||
+            err.message.includes("expirada")
+          ) {
+            logout();
+            router.replace("/code_verification?redirect=/tracking");
+          }
+        } else {
+          setError("Não foi possível carregar seus pedidos.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadInitial();
+
+    return () => {
+      active = false;
+    };
   }, [token, logout, router]);
+
+  const filteredOrders = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+
+    return orders.filter((order) => {
+      const matchesStatus =
+        statusFilter === "Todos" ||
+        order.status.toLowerCase() === statusFilter.toLowerCase();
+
+      if (!matchesStatus) return false;
+      if (!query) return true;
+
+      const idMatch = String(order.order_id || order.id).includes(query);
+      const itemMatch = order.items?.some((item) =>
+        item.box_name?.toLowerCase().includes(query)
+      );
+      return idMatch || itemMatch;
+    });
+  }, [orders, searchTerm, statusFilter]);
 
   const handleLogout = () => {
     logout();
@@ -92,108 +161,118 @@ export default function Tracking() {
   if (loading && orders.length === 0 && !error) {
     return (
       <main className="flex min-h-[60vh] flex-col items-center justify-center px-4 py-12 text-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary mb-3" />
-        <p className="text-sm text-gray-500">Carregando seus pedidos...</p>
+        <Loader2 className="mb-3 h-8 w-8 animate-spin text-primary" />
+        <p className="text-sm text-gray-600">Carregando seus pedidos...</p>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-gray-200 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0E2357]">Meus Pedidos</h1>
-          <p className="text-sm text-gray-600">
-            Logado como: <span className="font-semibold text-gray-900">{email || "Cliente"}</span>
-          </p>
+    <main className="mx-auto max-w-6xl px-4 py-10">
+      <div className="flex flex-col justify-between gap-4 border-b-2 border-primary/15 pb-6 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-primary bg-secondary text-primary shadow-[3px_3px_0px_#0E2357]">
+            <Package className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-primary sm:text-3xl">
+              Meus Pedidos
+            </h1>
+            <p className="text-sm text-gray-600">
+              Logado como:{" "}
+              <span className="font-semibold text-primary">
+                {email || orders[0]?.client?.email || "Cliente"}
+              </span>
+            </p>
+          </div>
         </div>
 
         <Button
           variant="outline"
           onClick={handleLogout}
-          className="flex items-center gap-2 text-red-600 border-red-200 hover:bg-red-50"
+          className="flex items-center gap-2 border-2 border-red-300 text-red-600 hover:bg-red-50 cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
           Sair da conta
         </Button>
       </div>
 
-      {loading && (
-        <div className="flex flex-col items-center justify-center py-16 gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-gray-600">Carregando seus pedidos...</p>
-        </div>
-      )}
+      <section className="space-y-6 mt-8">
+        <div className="flex flex-col gap-4 rounded-xl border-2 border-primary bg-white p-4 shadow-[5px_5px_0px_#0E2357] sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <Input
+              type="text"
+              placeholder="Buscar por nº do pedido ou nome da box..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="h-10 pl-9 border-primary/30"
+            />
+          </div>
 
-      {error && !loading && (
-        <div className="my-6 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
-          <AlertCircle className="h-5 w-5 shrink-0" />
-          <p className="text-sm">{error}</p>
-        </div>
-      )}
-
-      {!loading && !error && orders.length === 0 && (
-        <div className="py-16 text-center">
-          <Package className="mx-auto h-12 w-12 text-gray-400 mb-3" />
-          <h3 className="text-lg font-semibold text-gray-700">Nenhum pedido encontrado</h3>
-          <p className="mt-1 text-sm text-gray-500">
-            Ainda não identificamos compras registradas com este e-mail.
-          </p>
-        </div>
-      )}
-
-      {!loading && orders.length > 0 && (
-        <div className="mt-8 space-y-6">
-          {orders.map((order) => (
-            <div
-              key={order.id}
-              className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Filtrar pedidos por status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-10 rounded-lg border border-primary/40 bg-white px-3 text-sm font-medium text-primary outline-none focus:border-primary"
             >
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
-                <div>
-                  <span className="text-xs font-semibold uppercase text-gray-400">
-                    Pedido #{order.order_id || order.id}
-                  </span>
-                  <p className="text-sm text-gray-500">
-                    Data: {new Date(order.date).toLocaleDateString("pt-BR")}
-                  </p>
-                </div>
+              <option value="Todos">Todos os status</option>
+              {ORDER_STATUS_OPTIONS.map((statusOption) => (
+                <option key={statusOption} value={statusOption}>
+                  {statusOption}
+                </option>
+              ))}
+            </select>
 
-                <div className="flex items-center gap-3">
-                  <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase text-blue-700">
-                    Status: {order.status}
-                  </span>
-                  <span className="text-lg font-bold text-gray-900">
-                    R$ {order.subtotal?.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <h4 className="text-sm font-semibold text-gray-700 mb-2">Itens:</h4>
-                <div className="divide-y divide-gray-100">
-                  {order.items?.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between py-2 text-sm"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Package className="h-4 w-4 text-primary" />
-                        <span>
-                          {item.box_name || `Caixa #${item.box_id}`} - Tamanho: <strong>{item.size}</strong> (x{item.quantity})
-                        </span>
-                      </div>
-                      <span className="font-medium text-gray-700">
-                        R$ {(item.unit_price * item.quantity).toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ))}
+            <Button
+              type="button"
+              onClick={() => fetchOrders()}
+              disabled={loading}
+              className="h-10 px-4 text-sm font-semibold"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              Atualizar
+            </Button>
+          </div>
         </div>
-      )}
+
+        {loading && (
+          <div className="flex flex-col items-center justify-center py-12 gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm text-gray-600">Carregando seus pedidos...</p>
+          </div>
+        )}
+
+        {error && !loading && (
+          <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+            <AlertCircle className="h-5 w-5 shrink-0" />
+            <p className="text-sm">{error}</p>
+          </div>
+        )}
+
+        {!loading && !error && filteredOrders.length === 0 && (
+          <div className="rounded-xl border-2 border-dashed border-primary/30 bg-white py-14 text-center">
+            <Package className="mx-auto mb-3 h-10 w-10 text-gray-400" />
+            <h3 className="text-lg font-semibold text-primary">
+              Nenhum pedido encontrado
+            </h3>
+            <p className="mt-1 text-sm text-gray-500">
+              {orders.length === 0
+                ? "Ainda não identificamos compras registradas com este e-mail."
+                : "Ajuste os filtros para localizar seus pedidos."}
+            </p>
+          </div>
+        )}
+
+        {!loading && filteredOrders.length > 0 && (
+          <div className="space-y-5">
+            {filteredOrders.map((order) => (
+              <OrderCard key={order.id} order={order} />
+            ))}
+          </div>
+        )}
+      </section>
     </main>
   );
 }

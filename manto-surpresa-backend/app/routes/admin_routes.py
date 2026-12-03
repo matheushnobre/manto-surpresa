@@ -62,38 +62,7 @@ def list_admin_orders(
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content=jsonable_encoder([
-            {
-                "id": order.id,
-                "order_id": order.id,
-                "date": order.date,
-                "status": order.status,
-                "subtotal": order.subtotal,
-                "client": {
-                    "id": order.client.id,
-                    "name": order.client.name,
-                    "email": order.client.email,
-                    "telephone": order.client.telephone,
-                } if order.client else None,
-                "address": {
-                    "cep": order.address.cep,
-                    "road": order.address.road,
-                    "number": order.address.number,
-                    "complement": order.address.complement,
-                    "neighborhood": order.address.neighborhood,
-                    "city": order.address.city,
-                    "state": order.address.state,
-                } if order.address else None,
-                "items": [
-                    {
-                        "box_id": item.box_id,
-                        "box_name": item.box.name if item.box else f"Caixa #{item.box_id}",
-                        "quantity": item.quantity,
-                        "size": item.size,
-                        "unit_price": item.unit_price,
-                    }
-                    for item in order.items
-                ],
-            }
+            order_service.serialize_order_details(order)
             for order in orders
         ]),
     )

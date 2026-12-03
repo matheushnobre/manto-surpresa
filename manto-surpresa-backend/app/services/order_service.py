@@ -1,5 +1,6 @@
 from fastapi import HTTPException, status
 from app.models import Order, Client, Address, OrderItem, Box
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 from app.schemas import OrderSchema
 from datetime import date
@@ -84,17 +85,54 @@ def update_order_status(order_id: int, new_status: str, session: Session) -> Ord
     return order
 
 def get_orders_by_client_email(email: str, session: Session):
+    normalized_email = email.strip().lower()
     return (
         session.query(Order)
         .join(Client)
-        .filter(Client.email == email)
+        .filter(func.lower(Client.email) == normalized_email)
         .options(
-            selectinload(Order.items)
-            .selectinload(OrderItem.box)
+            selectinload(Order.client),
+            selectinload(Order.address),
+            selectinload(Order.items).selectinload(OrderItem.box),
         )
         .order_by(Order.date.desc(), Order.id.desc())
         .all()
     )
+
+
+def serialize_order_details(order: Order) -> dict:
+    return {
+        "id": order.id,
+        "order_id": order.id,
+        "date": order.date,
+        "status": order.status,
+        "subtotal": order.subtotal,
+        "client": {
+            "id": order.client.id,
+            "name": order.client.name,
+            "email": order.client.email,
+            "telephone": order.client.telephone,
+        } if order.client else None,
+        "address": {
+            "cep": order.address.cep,
+            "road": order.address.road,
+            "number": order.address.number,
+            "complement": order.address.complement,
+            "neighborhood": order.address.neighborhood,
+            "city": order.address.city,
+            "state": order.address.state,
+        } if order.address else None,
+        "items": [
+            {
+                "box_id": item.box_id,
+                "box_name": item.box.name if item.box else f"Caixa #{item.box_id}",
+                "quantity": item.quantity,
+                "size": item.size,
+                "unit_price": item.unit_price,
+            }
+            for item in order.items
+        ],
+    }
 
 def get_order_status(order_id: int, session: Session):
     order = session.query(Order).filter(Order.id == order_id).first()

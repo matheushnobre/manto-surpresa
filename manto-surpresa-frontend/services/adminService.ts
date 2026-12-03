@@ -1,19 +1,10 @@
 import { getStoredAdminToken, useAdminAuthStore } from "@/stores/adminAuthStore";
+import { ORDER_STATUS_OPTIONS } from "@/types/order";
+import type { OrderDetails, OrderItemDetails } from "@/types/order";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-export const ORDER_STATUS_OPTIONS = [
-  "Pendente",
-  "Pago",
-  "Em preparação",
-  "Enviado",
-  "Entregue",
-  "Cancelado",
-  "Expirado",
-  "Recusado",
-  "Reembolsado",
-  "Estornado",
-] as const;
+export { ORDER_STATUS_OPTIONS };
 
 export interface AdminLoginResponse {
   authorized: boolean;
@@ -32,37 +23,8 @@ export interface AdminVerifyResponse {
   message: string;
 }
 
-export interface AdminOrderItem {
-  box_id: number;
-  box_name: string;
-  quantity: number;
-  size: string;
-  unit_price: number;
-}
-
-export interface AdminOrder {
-  id: number;
-  order_id: number;
-  date: string;
-  status: string;
-  subtotal: number;
-  client: {
-    id: number;
-    name: string;
-    email: string;
-    telephone: string;
-  } | null;
-  address: {
-    cep: string;
-    road: string;
-    number: string;
-    complement: string | null;
-    neighborhood: string;
-    city: string;
-    state: string;
-  } | null;
-  items: AdminOrderItem[];
-}
+export type AdminOrderItem = OrderItemDetails;
+export type AdminOrder = OrderDetails;
 
 export interface UpdateOrderStatusResponse {
   id: number;

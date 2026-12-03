@@ -1,23 +1,10 @@
 import { useAuthStore } from "@/stores/authStore";
+import type { OrderDetails, OrderItemDetails } from "@/types/order";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-export interface OrderItem {
-  box_id: number;
-  box_name: string;
-  quantity: number;
-  size: string;
-  unit_price: number;
-}
-
-export interface MyOrder {
-  id: number;
-  order_id: number;
-  date: string;
-  subtotal: number;
-  status: string;
-  items: OrderItem[];
-}
+export type OrderItem = OrderItemDetails;
+export type MyOrder = OrderDetails;
 
 export async function getMyOrders(token?: string): Promise<MyOrder[]> {
   const authToken = token ?? useAuthStore.getState().token;

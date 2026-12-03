@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ClipboardList,
@@ -109,25 +109,6 @@ export default function AdminDashboardPage() {
     };
   }, [token, logout, router, loadOrders, loadBoxes]);
 
-  const stats = useMemo(() => {
-    const totalOrders = orders.length;
-    const pendingOrders = orders.filter(
-      (order) => order.status.toLowerCase() === "pendente"
-    ).length;
-    const paidOrInProgressOrders = orders.filter((order) =>
-      ["pago", "em preparação", "enviado", "entregue"].includes(
-        order.status.toLowerCase()
-      )
-    ).length;
-
-    return {
-      totalOrders,
-      pendingOrders,
-      paidOrInProgressOrders,
-      totalBoxes: boxes.length,
-    };
-  }, [orders, boxes]);
-
   function handleStatusUpdated(orderId: number, newStatus: string) {
     setOrders((prev) =>
       prev.map((order) =>
@@ -182,31 +163,7 @@ export default function AdminDashboardPage() {
         </Button>
       </div>
 
-      <div className="my-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border-4 border-primary bg-white p-4 shadow-[5px_5px_0px_#0E2357]">
-          <p className="text-xs font-bold uppercase text-gray-500">Total de pedidos</p>
-          <p className="mt-1 text-3xl font-black text-primary">{stats.totalOrders}</p>
-        </div>
-
-        <div className="rounded-xl border-4 border-primary bg-secondary p-4 shadow-[5px_5px_0px_#0E2357]">
-          <p className="text-xs font-bold uppercase text-primary/70">Pendentes</p>
-          <p className="mt-1 text-3xl font-black text-primary">{stats.pendingOrders}</p>
-        </div>
-
-        <div className="rounded-xl border-4 border-primary bg-white p-4 shadow-[5px_5px_0px_#0E2357]">
-          <p className="text-xs font-bold uppercase text-gray-500">Pagos / Em andamento</p>
-          <p className="mt-1 text-3xl font-black text-primary">
-            {stats.paidOrInProgressOrders}
-          </p>
-        </div>
-
-        <div className="rounded-xl border-4 border-primary bg-secondary p-4 shadow-[5px_5px_0px_#0E2357]">
-          <p className="text-xs font-bold uppercase text-primary/70">Produtos ativos</p>
-          <p className="mt-1 text-3xl font-black text-primary">{stats.totalBoxes}</p>
-        </div>
-      </div>
-
-      <div className="mb-6 flex flex-wrap gap-3">
+      <div className="mb-6 flex flex-wrap gap-3 mt-8">
         <Button
           type="button"
           onClick={() => setActiveTab("orders")}

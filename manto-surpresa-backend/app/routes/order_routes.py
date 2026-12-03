@@ -24,23 +24,7 @@ async def get_my_orders(
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content=jsonable_encoder([
-            {
-                "id": order.id,
-                "order_id": order.id,
-                "date": order.date,
-                "subtotal": order.subtotal,
-                "status": order.status,
-                "items": [
-                    {
-                        "box_id": item.box_id,
-                        "box_name": item.box.name,
-                        "quantity": item.quantity,
-                        "size": item.size,
-                        "unit_price": item.unit_price,
-                    }
-                    for item in order.items
-                ],
-            }
+            order_service.serialize_order_details(order)
             for order in orders
         ]),
     )
